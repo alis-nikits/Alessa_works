@@ -340,40 +340,40 @@
 // VOLUNTARY BURIAL (GRAB intent)
 // ============================================================
 
-/obj/item/shovel/attack(mob/living/M, mob/user, list/modifiers)
+/obj/item/shovel/attack(mob/living/M, mob/living/user, list/modifiers, def_zone, skip_attack_anim = FALSE)
 	if(user.a_intent == INTENT_GRAB)
 		if(M == user)
 			if(istype(get_turf(user), /turf/simulated/floor/plating/asteroid))
 				bury_mob(user, user, 8 SECONDS)
-				return TRUE
+				return ATTACK_CHAIN_BLOCKED_ALL
 			else
 				to_chat(user, span_warning("Здесь неподходящая поверхность для закапывания."))
-				return TRUE
+				return ATTACK_CHAIN_BLOCKED_ALL
 		else if(M.stat >= UNCONSCIOUS)
 			if(istype(get_turf(M), /turf/simulated/floor/plating/asteroid))
 				bury_mob(M, user, 8 SECONDS)
-				return TRUE
+				return ATTACK_CHAIN_BLOCKED_ALL
 			else
 				to_chat(user, span_warning("Здесь неподходящая поверхность для закапывания."))
-				return TRUE
+				return ATTACK_CHAIN_BLOCKED_ALL
 	return ..()
 
-/obj/item/pickaxe/attack(mob/living/M, mob/user, list/modifiers)
+/obj/item/pickaxe/attack(mob/living/M, mob/living/user, list/modifiers, def_zone, skip_attack_anim = FALSE)
 	if(user.a_intent == INTENT_GRAB)
 		if(M == user)
 			if(istype(get_turf(user), /turf/simulated/floor/plating/asteroid))
 				bury_mob(user, user, 10 SECONDS)
-				return TRUE
+				return ATTACK_CHAIN_BLOCKED_ALL
 			else
 				to_chat(user, span_warning("Здесь неподходящая поверхность для закапывания."))
-				return TRUE
+				return ATTACK_CHAIN_BLOCKED_ALL
 		else if(M.stat >= UNCONSCIOUS)
 			if(istype(get_turf(M), /turf/simulated/floor/plating/asteroid))
 				bury_mob(M, user, 10 SECONDS)
-				return TRUE
+				return ATTACK_CHAIN_BLOCKED_ALL
 			else
 				to_chat(user, span_warning("Здесь неподходящая поверхность для закапывания."))
-				return TRUE
+				return ATTACK_CHAIN_BLOCKED_ALL
 	return ..()
 
 // Burying items (click on item on ground, Grab intent)

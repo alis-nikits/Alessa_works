@@ -25,6 +25,7 @@
 
 	var/list/weak_sounds = list()
 	var/list/strong_sounds = list()
+	var/burial_timer
 
 /datum/weather/ash_storm/proc/is_shuttle_docked(shuttleId, dockId)
 	var/obj/docking_port/mobile/M = SSshuttle.getShuttle(shuttleId)
@@ -73,18 +74,27 @@
 /datum/weather/ash_storm/start()
 	update_audio(MAIN_STAGE)
 	. = ..()
+	burial_timer = addtimer(CALLBACK(src, PROC_REF(process_burial)), 3 SECONDS, TIMER_LOOP | TIMER_STOPPABLE)
 
 /datum/weather/ash_storm/wind_down()
+	stop_burial_timer()
 	update_audio(WIND_DOWN_STAGE)
 	. = ..()
 
 /datum/weather/ash_storm/end()
+	stop_burial_timer()
 	update_audio(END_STAGE)
 	. = ..()
 	for(var/turf/simulated/floor/plating/asteroid/basalt/basalt as anything in GLOB.dug_up_basalt)
 		if(!(basalt.loc in impacted_areas) || !(basalt.z in impacted_z_levels))
 			continue
 		basalt.refill_dug()
+
+/datum/weather/ash_storm/proc/stop_burial_timer()
+	if(!burial_timer)
+		return
+	deltimer(burial_timer)
+	burial_timer = null
 
 /datum/weather/ash_storm/can_weather_act(mob/living/mob_to_check)
 	. = ..()
@@ -100,6 +110,11 @@
 			return FALSE
 
 /datum/weather/ash_storm/weather_act(mob/living/target)
+	if(istype(target.loc, /obj/structure/closet/ash_mound))
+		return
+
+	apply_ash_coating(target, rand(1, 3))
+
 	if(!target.mind && target.stat == DEAD || !ishuman(target)) //mind&stat check for optimization against dead roundstart dolls
 		target.adjustFireLoss(4)
 		return
@@ -118,6 +133,44 @@
 	target.apply_damage((1 - target.getarmor(BODY_ZONE_R_LEG, FIRE) / 100) * THERMAL_PROTECTION_LEG_RIGHT * 4, BURN, BODY_ZONE_R_LEG)
 	target.apply_damage((1 - target.getarmor(BODY_ZONE_PRECISE_R_FOOT, FIRE) / 100) * THERMAL_PROTECTION_FOOT_RIGHT * 4, BURN, BODY_ZONE_PRECISE_R_FOOT)
 
+/datum/weather/ash_storm/proc/process_burial()
+	if(stage != MAIN_STAGE)
+		return
+
+	var/list/turfs_to_check = list()
+	for(var/z in impacted_z_levels)
+		for(var/turf/simulated/floor/plating/asteroid/T in block(locate(1, 1, z), locate(world.maxx, world.maxy, z)))
+			var/area/area_on_turf = get_area(T)
+			if(!(area_on_turf in impacted_areas))
+				continue
+			if(turf_has_ash_mound(T))
+				continue
+			var/list/to_bury = list()
+			for(var/atom/movable/AM in T.contents)
+				if(isliving(AM))
+					var/mob/living/L = AM
+					if(ishuman(L) && L.stat >= UNCONSCIOUS)
+						to_bury += L
+					continue
+				if(isitem(AM))
+					var/obj/item/I = AM
+					if(!I.anchored)
+						to_bury += I
+				else if(istype(AM, /obj/structure) && can_bury_structure(AM))
+					to_bury += AM
+			if(length(to_bury))
+				turfs_to_check[T] = to_bury
+
+	var/max_process = 10
+	for(var/i in 1 to max_process)
+		if(!length(turfs_to_check))
+			break
+		var/turf/T = pick(turfs_to_check)
+		var/list/stuff = turfs_to_check[T]
+		var/obj/structure/closet/ash_mound/forming/mound = new(T)
+		mound.visible_message(span_warning("Пепел начинает заметать [length(stuff) > 1 ? "несколько предметов" : "что-то"] в холмик."))
+		turfs_to_check -= T
+
 //Emberfalls are the result of an ash storm passing by close to the playable area of lavaland. They have a 10% chance to trigger in place of an ash storm.
 /datum/weather/ash_storm/emberfall
 	name = "emberfall"
@@ -132,75 +185,3 @@
 	aesthetic = TRUE
 
 	probability = 10
-
-
-// ============================================================
-// AUTOMATIC ASH BURIAL
-// ============================================================
-
-/datum/weather/ash_storm/start()
-	update_audio(MAIN_STAGE)
-	. = ..()
-	addtimer(CALLBACK(src, PROC_REF(process_burial)), 3 SECONDS, TIMER_LOOP | TIMER_STOPPABLE)
-
-/datum/weather/ash_storm/proc/process_burial()
-	if(stage != MAIN_STAGE)
-		return
-
-	var/list/turfs_to_check = list()
-	for(var/area/A in impacted_areas)
-		for(var/obj/item/I in A)
-			var/turf/T = I.loc
-			if(!istype(T, /turf/simulated/floor/plating/asteroid))
-				continue
-			if(!(T.z in impacted_z_levels))
-				continue
-			if(I.anchored)
-				continue
-			if(locate(/obj/structure/closet/ash_mound) in T)
-				continue
-			LAZYADD(turfs_to_check[T], I)
-
-		for(var/mob/living/carbon/human/H in A)
-			var/turf/T = H.loc
-			if(!istype(T, /turf/simulated/floor/plating/asteroid))
-				continue
-			if(!(T.z in impacted_z_levels))
-				continue
-			if(H.stat < UNCONSCIOUS)
-				continue
-			if(locate(/obj/structure/closet/ash_mound) in T)
-				continue
-			LAZYADD(turfs_to_check[T], H)
-
-		for(var/obj/structure/S in A)
-			var/turf/T = S.loc
-			if(!istype(T, /turf/simulated/floor/plating/asteroid))
-				continue
-			if(!(T.z in impacted_z_levels))
-				continue
-			if(S.anchored)
-				continue
-			if(istype(S, /obj/structure/closet/ash_mound) || istype(S, /obj/structure/window) || istype(S, /obj/structure/grille) || istype(S, /obj/structure/table) || istype(S, /obj/structure/rack))
-				continue
-			if(locate(/obj/structure/closet/ash_mound) in T)
-				continue
-			LAZYADD(turfs_to_check[T], S)
-
-	var/max_process = 10
-	for(var/i in 1 to max_process)
-		if(!length(turfs_to_check))
-			break
-		var/turf/T = pick(turfs_to_check)
-		var/list/stuff = turfs_to_check[T]
-		var/obj/structure/closet/ash_mound/forming/mound = new(T)
-		mound.visible_message(span_warning("Пепел начинает заметать [length(stuff) > 1 ? "несколько предметов" : "что-то"] в холмик."))
-		turfs_to_check -= T
-
-/datum/weather/ash_storm/weather_act(mob/living/target)
-	if(istype(target.loc, /obj/structure/closet/ash_mound))
-		return
-	target.ash_coating = min(target.ash_coating + rand(1, 3), 100)
-	target.last_ash_storm_tick = world.time
-	target.update_ash_overlay()
-	return ..()
